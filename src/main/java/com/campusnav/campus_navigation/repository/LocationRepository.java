@@ -1,0 +1,10 @@
+package com.campusnav.campus_navigation.repository;
+
+import com.campusnav.campus_navigation.entity.Location;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public interface LocationRepository extends JpaRepository<Location, Long> {
+    Location findByName(String name);
+}
