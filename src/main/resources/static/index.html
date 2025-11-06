@@ -85,10 +85,17 @@
     /* Sections */
     h3 { margin-top: 22px; margin-bottom: 10px; }
 
+    /* Map container wrapper for side-by-side layout */
+    .map-container {
+      display: flex;
+      gap: 16px;
+      margin-top: 14px;
+    }
+    
     /* Map styling */
     #map {
+      flex: 1;
       height: 520px;
-      margin-top: 14px;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
@@ -281,6 +288,18 @@
     /* Footer-like spacing at bottom */
     body { padding-bottom: 28px; }
 
+    /* Responsive layout for map container */
+    @media (max-width: 900px) {
+      .map-container {
+        flex-direction: column;
+      }
+      .place-info {
+        width: 100%;
+        height: auto;
+        max-height: 300px;
+      }
+    }
+
     /* Locations table */
     .locations-table {
       width: 100%;
@@ -303,18 +322,68 @@
     .locations-table tbody tr:hover {
       background: color-mix(in oklab, var(--campus-gold) 8%, var(--surface));
     }
+
+    /* Place info panel (outside map, on the right) */
+    .place-info {
+      width: 320px;
+      height: 520px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .place-info h4 {
+      margin: 0 0 12px 0;
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .place-info-content {
+      color: var(--text);
+      line-height: 1.6;
+      flex: 1;
+    }
+    .place-info .meta {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .place-info .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .place-info-empty {
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+      padding: 40px 20px;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
   <h2>Campus Navigation System</h2>
 
-  <div id="map">
-    <div class="map-controls">
-      <div class="map-control-btn" onclick="getCurrentLocation()" title="My Location">🧭</div>
-      <div class="map-control-btn" onclick="startLiveTracking()" title="Start/Stop Live Tracking" id="liveTrackingBtn">▶️</div>
-      <div class="map-control-btn" onclick="resetMapView()" title="Reset View">🏠</div>
+  <div class="map-container">
+    <div id="map">
+      <div class="map-controls">
+        <div class="map-control-btn" onclick="getCurrentLocation()" title="My Location">🧭</div>
+        <div class="map-control-btn" onclick="startLiveTracking()" title="Start/Stop Live Tracking" id="liveTrackingBtn">▶️</div>
+        <div class="map-control-btn" onclick="resetMapView()" title="Reset View">🏠</div>
+      </div>
+      <div class="location-status" id="locationStatus">Location not available</div>
     </div>
-    <div class="location-status" id="locationStatus">Location not available</div>
+    <div class="place-info" id="placeInfo">
+      <div class="place-info-empty">Select a place on the map or in the list to see details.</div>
+    </div>
   </div>
 
   <h3>Walking Navigation</h3>
@@ -337,6 +406,7 @@
           <th>Name</th>
           <th>Latitude</th>
           <th>Longitude</th>
+          <th>Description</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -377,13 +447,13 @@
     });
     
     // Add default layer
-    osmLayer.addTo(map);
+    satelliteLayer.addTo(map);
     
     // Add layer control
     const baseMaps = {
+      "Satellite": satelliteLayer,
       "Street Map": osmLayer,
-      "Carto Voyager": cartoLayer,
-      "Satellite": satelliteLayer
+      "Carto Voyager": cartoLayer
     };
     L.control.layers(baseMaps).addTo(map);
     
@@ -400,15 +470,61 @@
     
     // Location status element
     const locationStatus = document.getElementById('locationStatus');
+    const placeInfoEl = document.getElementById('placeInfo');
     
     // Update location status
     function updateLocationStatus(message, isActive = false) {
       locationStatus.textContent = message;
       locationStatus.className = isActive ? 'location-status active' : 'location-status';
     }
+
+    // Update right-side place information panel
+    async function showPlaceInfo(loc) {
+      if (!placeInfoEl) return;
+      
+      placeInfoEl.innerHTML = `<div class="place-info-empty">Loading details for ${loc.name}...</div>`;
+
+      try {
+        const res = await fetch(`${API_BASE}/${loc.id}`);
+        if (!res.ok) {
+          throw new Error(`Failed to fetch location details: ${res.statusText}`);
+        }
+        const detailedLoc = await res.json();
+        
+        // Use description from fetched data
+        const placeInfoText = (detailedLoc.description && String(detailedLoc.description).trim().length > 0) ? detailedLoc.description : 'No information available for this location.';
+        
+        placeInfoEl.innerHTML = `
+          <h4>${detailedLoc.name}</h4>
+          <div class="place-info-content">${placeInfoText}</div>
+          <div class="meta">Coordinates: ${Number(detailedLoc.latitude).toFixed(6)}, ${Number(detailedLoc.longitude).toFixed(6)}</div>
+          <div class="actions">
+            <button onclick="flyToLocation(${detailedLoc.latitude}, ${detailedLoc.longitude}, '${detailedLoc.name.replace(/'/g, "\\'")}')">📍 Center</button>
+            <button onclick="setAsDestination(${detailedLoc.id}, '${detailedLoc.name.replace(/'/g, "\\'")}', ${detailedLoc.latitude}, ${detailedLoc.longitude})">🎯 Navigate</button>
+          </div>
+        `;
+      } catch (err) {
+        console.error("Failed to load place info:", err);
+        const fallbackText = loc.description || 'Could not load detailed information.';
+        placeInfoEl.innerHTML = `
+          <h4>${loc.name}</h4>
+          <div class="place-info-content">${fallbackText}</div>
+          <div class="meta">Coordinates: ${Number(loc.latitude).toFixed(6)}, ${Number(loc.longitude).toFixed(6)}</div>
+           <div class="actions">
+            <button onclick="flyToLocation(${loc.latitude}, ${loc.longitude}, '${loc.name.replace(/'/g, "\\'")}')">📍 Center</button>
+            <button onclick="setAsDestination(${loc.id}, '${loc.name.replace(/'/g, "\\'")}', ${loc.latitude}, ${loc.longitude})">🎯 Navigate</button>
+          </div>
+        `;
+      }
+    }
     
     // Initialize automatic location tracking on page load
     function initializeLocationTracking() {
+      if (sessionStorage.getItem('locationRequestState') === 'denied') {
+        updateLocationStatus('Location access denied. Please enable in browser settings.');
+        return;
+      }
+
       if (!navigator.geolocation) {
         updateLocationStatus('Geolocation not supported');
         return;
@@ -417,13 +533,17 @@
       // Request location permission once and start automatic tracking
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          sessionStorage.setItem('locationRequestState', 'granted');
           locationPermissionGranted = true;
           updateUserLocation(position);
           startAutomaticLocationTracking();
         },
         (error) => {
           let message = 'Location access denied';
-          if (error.code === 1) message = 'Location access denied - please enable location access';
+          if (error.code === 1) {
+            message = 'Location access denied - please enable location access';
+            sessionStorage.setItem('locationRequestState', 'denied');
+          }
           else if (error.code === 2) message = 'Location unavailable';
           else if (error.code === 3) message = 'Location timeout';
           updateLocationStatus(message);
@@ -672,6 +792,7 @@
       // Update navigation dropdowns
       updateNavigationDropdowns(locations);
       
+      // Render all locations in the table
       locations.forEach(loc => {
         const tr = document.createElement('tr');
         tr.id = `location-row-${loc.id}`;
@@ -679,19 +800,51 @@
           <td><b>${loc.name}</b></td>
           <td class="muted">${loc.latitude}</td>
           <td class="muted">${loc.longitude}</td>
+          <td class="muted">${loc.description || ''}</td>
           <td>
             <div class="location-actions">
               <button onclick="startEdit(${loc.id})">Edit</button>
               <button onclick="deleteLocation(${loc.id})">Delete</button>
-              <button onclick="flyToLocation(${loc.latitude}, ${loc.longitude}, '${loc.name}')" title="Center on map">📍</button>
-              <button onclick="setAsDestination(${loc.id}, '${loc.name}', ${loc.latitude}, ${loc.longitude})" title="Set as destination">🎯</button>
+              <button onclick="flyToLocation(${loc.latitude}, ${loc.longitude}, '${loc.name.replace(/'/g, "\\'")}')" title="Center on map">📍</button>
+              <button onclick="setAsDestination(${loc.id}, '${loc.name.replace(/'/g, "\\'")}', ${loc.latitude}, ${loc.longitude})" title="Set as destination">🎯</button>
             </div>
           </td>
         `;
-        if (tbody) tbody.appendChild(tr);
+        if (tbody) {
+          tbody.appendChild(tr);
+          tr.addEventListener('click', () => showPlaceInfo(loc));
+        }
+      });
 
-        // Add Leaflet marker with custom icon
-        const marker = L.marker([loc.latitude, loc.longitude], {
+      // Group locations by coordinates to handle overlaps
+      const locationsByCoord = new Map();
+      locations.forEach(loc => {
+        const coordKey = `${loc.latitude},${loc.longitude}`;
+        if (!locationsByCoord.has(coordKey)) {
+          locationsByCoord.set(coordKey, []);
+        }
+        locationsByCoord.get(coordKey).push(loc);
+      });
+
+      // Create one marker per coordinate group
+      locationsByCoord.forEach((locsInGroup) => {
+        let representativeLoc;
+        const mainBlock = locsInGroup.find(l => l.name.toLowerCase().includes("main block"));
+
+        if (mainBlock) {
+          representativeLoc = {
+            ...mainBlock,
+            name: "Main Block",
+            place_info: `Includes: ${locsInGroup.map(l => l.name).join(', ')}`,
+          };
+        } else {
+          representativeLoc = { ...locsInGroup[0] };
+          if (locsInGroup.length > 1) {
+            representativeLoc.place_info = `Includes: ${locsInGroup.map(l => l.name).join(', ')}`;
+          }
+        }
+
+        const marker = L.marker([representativeLoc.latitude, representativeLoc.longitude], {
           icon: L.divIcon({
             className: 'campus-marker',
             html: '<div style="background: #f4b400; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); position: relative;"><div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(45deg); color: white; font-size: 12px; font-weight: bold;">📍</div></div>',
@@ -701,16 +854,17 @@
         }).addTo(map);
         
         // Store location ID for routing
-        marker.locationId = loc.id;
+        marker.locationId = representativeLoc.id;
         
         marker.bindPopup(`
           <div style="padding: 8px; min-width: 200px;">
-            <h4 style="margin: 0 0 4px 0; color: #0b2a5b;">${loc.name}</h4>
-            <p style="margin: 0; color: #5b6474; font-size: 12px;">${loc.description}</p>
-            <p style="margin: 4px 0 0 0; color: #8892a6; font-size: 11px;">${loc.latitude}, ${loc.longitude}</p>
-            <button onclick="setAsDestination(${loc.id}, '${loc.name}', ${loc.latitude}, ${loc.longitude})" style="margin-top: 8px; padding: 4px 8px; font-size: 11px;">Navigate Here</button>
+            <h4 style="margin: 0 0 4px 0; color: #0b2a5b;">${representativeLoc.name}</h4>
+            <p style="margin: 0; color: #5b6474; font-size: 12px;">${representativeLoc.place_info || representativeLoc.description || 'No information available'}</p>
+            <p style="margin: 4px 0 0 0; color: #8892a6; font-size: 11px;">${representativeLoc.latitude}, ${representativeLoc.longitude}</p>
+            <button onclick="setAsDestination(${representativeLoc.id}, '${representativeLoc.name.replace(/'/g, "\\'")}', ${representativeLoc.latitude}, ${representativeLoc.longitude})" style="margin-top: 8px; padding: 4px 8px; font-size: 11px;">Navigate Here</button>
           </div>
         `);
+        marker.on('click', () => showPlaceInfo(representativeLoc));
           
         markers.push(marker);
       });
@@ -1041,10 +1195,12 @@
       const currentName = row.querySelector('td:nth-child(1) b').textContent;
       const currentLat = row.querySelector('td:nth-child(2)').textContent;
       const currentLng = row.querySelector('td:nth-child(3)').textContent;
+      const currentDesc = row.querySelector('td:nth-child(4)').textContent;
       row.innerHTML = `
         <td><input type="text" id="edit-name-${id}" value="${currentName}" placeholder="Name"></td>
         <td><input type="text" id="edit-latitude-${id}" value="${currentLat}" placeholder="Latitude"></td>
         <td><input type="text" id="edit-longitude-${id}" value="${currentLng}" placeholder="Longitude"></td>
+        <td><input type="text" id="edit-description-${id}" value="${currentDesc}" placeholder="Description"></td>
         <td>
           <div class="location-actions">
             <button onclick="saveEdit(${id})">Save</button>
@@ -1063,6 +1219,7 @@
       const name = document.getElementById(`edit-name-${id}`).value;
       const latitude = parseFloat(document.getElementById(`edit-latitude-${id}`).value);
       const longitude = parseFloat(document.getElementById(`edit-longitude-${id}`).value);
+      const description = document.getElementById(`edit-description-${id}`).value;
 
       if (!name || isNaN(latitude) || isNaN(longitude)) {
         alert("Please fill in all required fields with valid values");
@@ -1072,7 +1229,7 @@
       await fetch(`${API_BASE}/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, latitude, longitude })
+        body: JSON.stringify({ name, latitude, longitude, description })
       });
       
       loadLocations();

@@ -1,8 +1,9 @@
 package com.campusnav.campus_navigation.service;
 
+import org.springframework.stereotype.Service;
+
 import com.campusnav.campus_navigation.entity.Location;
 import com.campusnav.campus_navigation.repository.LocationRepository;
-import org.springframework.stereotype.Service;
 
 import java.util.List;
 

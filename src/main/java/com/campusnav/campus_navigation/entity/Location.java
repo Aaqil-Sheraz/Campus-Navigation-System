@@ -15,14 +15,9 @@ public class Location {
     private double longitude;
     private String description;
 
-    public Location() {}
-
-    public Location(String name, double latitude, double longitude, String description) {
-        this.name = name;
-        this.latitude = latitude;
-        this.longitude = longitude;
-        this.description = description;
-    }
+    // NEW COLUMN — for class/department location in words
+    @Column(length = 255)
+    private String placeInfo;
 
     // Getters and Setters
     public Long getId() { return id; }
@@ -39,4 +34,7 @@ public class Location {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public String getPlaceInfo() { return placeInfo; }
+    public void setPlaceInfo(String placeInfo) { this.placeInfo = placeInfo; }
 }

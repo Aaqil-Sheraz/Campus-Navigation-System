@@ -2,52 +2,52 @@ package com.campusnav.campus_navigation.controller;
 
 import com.campusnav.campus_navigation.entity.Location;
 import com.campusnav.campus_navigation.repository.LocationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 
-@CrossOrigin(origins = "*")
 @RestController
 @RequestMapping("/api/locations")
+@CrossOrigin(origins = "*")
 public class LocationController {
 
-    private final LocationRepository locationRepository;
-
-    public LocationController(LocationRepository locationRepository) {
-        this.locationRepository = locationRepository;
-    }
+    @Autowired
+    private LocationRepository locationRepository;
 
     @GetMapping
     public List<Location> getAllLocations() {
         return locationRepository.findAll();
     }
 
+    @GetMapping("/{id}")
+    public Location getLocationById(@PathVariable Long id) {
+        return locationRepository.findById(id).orElse(null);
+    }
+
     @PostMapping
-    public Location addLocation(@RequestBody Location location) {
+    public Location createLocation(@RequestBody Location location) {
         return locationRepository.save(location);
     }
 
-    // ✅ Update an existing location
     @PutMapping("/{id}")
-    public Location updateLocation(@PathVariable Long id, @RequestBody Location updatedLocation) {
+    public Location updateLocation(@PathVariable Long id, @RequestBody Location newLocation) {
         return locationRepository.findById(id)
-                .map(existing -> {
-                    existing.setName(updatedLocation.getName());
-                    existing.setLatitude(updatedLocation.getLatitude());
-                    existing.setLongitude(updatedLocation.getLongitude());
-                    existing.setDescription(updatedLocation.getDescription());
-                    return locationRepository.save(existing);
-                })
-                .orElseThrow(() -> new RuntimeException("Location not found with id " + id));
+            .map(location -> {
+                location.setName(newLocation.getName());
+                location.setLatitude(newLocation.getLatitude());
+                location.setLongitude(newLocation.getLongitude());
+                location.setDescription(newLocation.getDescription());
+                location.setPlaceInfo(newLocation.getPlaceInfo()); // ✅ added
+                return locationRepository.save(location);
+            })
+            .orElseGet(() -> {
+                newLocation.setId(id);
+                return locationRepository.save(newLocation);
+            });
     }
 
-    // ✅ Delete a location
     @DeleteMapping("/{id}")
-    public String deleteLocation(@PathVariable Long id) {
-        if (!locationRepository.existsById(id)) {
-            throw new RuntimeException("Location not found with id " + id);
-        }
+    public void deleteLocation(@PathVariable Long id) {
         locationRepository.deleteById(id);
-        return "Location deleted successfully";
     }
 }
